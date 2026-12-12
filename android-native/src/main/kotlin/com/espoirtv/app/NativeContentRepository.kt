@@ -143,6 +143,37 @@ object NativeContentRepository {
             decodeItems(cached).takeIf { it.isNotEmpty() }?.let { return it }
         }
 
+        val keywords = ChannelClassifier.defaultKeywords
+        val bundled = linkedMapOf<String, TvItem>()
+        val seenBundledStreams = mutableSetOf<String>()
+        // A full M3U catalogue is bundled in the APK so first launch never depends on
+        // GitHub/raw-host availability or a TV's network restrictions.
+        for (assetName in listOf("channels.m3u", "sports.m3u")) {
+            val parsed = runCatching {
+                context.assets.open(assetName).bufferedReader(Charsets.UTF_8).use { reader ->
+                    parseM3u(reader.readText(), keywords)
+                }
+            }.onFailure { android.util.Log.e("EspoirPlaylist", "Failed to read bundled $assetName", it) }
+                .getOrDefault(emptyList())
+            android.util.Log.i("EspoirPlaylist", "Parsed ${parsed.size} bundled entries from $assetName")
+            parsed.forEach { item ->
+                if (item.id !in bundled && item.streamUrl !in seenBundledStreams) {
+                    bundled[item.id] = item
+                    seenBundledStreams += item.streamUrl
+                }
+            }
+        }
+
+        // On a clean install, display the bundled catalogue immediately. The remote
+        // configuration is refreshed after the cache TTL, with the bundle as fallback.
+        if (cached.isNullOrBlank() && bundled.isNotEmpty()) {
+            val local = bundled.values.toList()
+            prefs.edit().putString(CACHE_KEY, encodeItems(local))
+                .putLong(CACHE_TIME, System.currentTimeMillis()).apply()
+            android.util.Log.i("EspoirPlaylist", "Using ${local.size} bundled channels for first launch")
+            return local
+        }
+
         val config = readRemoteConfig()
         val urls = linkedSetOf<String>()
         val channelPlaylists = config.optJSONArray("channelPlaylists")
@@ -158,16 +189,21 @@ object NativeContentRepository {
             entry.optString("url").takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let(urls::add)
         }
 
-        // Always retain a known-good catalogue fallback. Remote config may be temporarily unreachable on mobile networks.
         urls.add(FALLBACK_PLAYLIST)
-        android.util.Log.i("EspoirPlaylist", "Configured ${urls.size} playlist URL(s); starting catalogue load")
-        val keywords = ChannelClassifier.fromConfig(config)
+        android.util.Log.i("EspoirPlaylist", "Configured ${urls.size} playlist URL(s); refreshing catalogue")
+        val remoteKeywords = ChannelClassifier.fromConfig(config)
         val combined = linkedMapOf<String, TvItem>()
         val seenStreamUrls = mutableSetOf<String>()
+        bundled.values.forEach { item ->
+            combined[item.id] = item
+            seenStreamUrls += item.streamUrl
+        }
         for (url in urls) {
-            val bytes = runCatching { get(url) }.onFailure { android.util.Log.e("EspoirPlaylist", "Failed to download $url", it) }.getOrDefault(byteArrayOf())
+            val bytes = runCatching { get(url) }
+                .onFailure { android.util.Log.e("EspoirPlaylist", "Failed to download $url", it) }
+                .getOrDefault(byteArrayOf())
             if (bytes.isEmpty()) continue
-            val parsed = runCatching { parseM3u(String(bytes, Charsets.UTF_8), keywords) }
+            val parsed = runCatching { parseM3u(String(bytes, Charsets.UTF_8), remoteKeywords) }
                 .onFailure { android.util.Log.e("EspoirPlaylist", "Failed to parse $url", it) }
                 .getOrDefault(emptyList())
             android.util.Log.i("EspoirPlaylist", "Loaded ${parsed.size} channels from $url")
@@ -178,24 +214,11 @@ object NativeContentRepository {
                 }
             }
         }
-        // Include the user's curated 1,119-entry sports playlist in the native TV catalogue.
-        val bundledSports = runCatching {
-            context.assets.open("sports.m3u").bufferedReader(Charsets.UTF_8).use { reader ->
-                parseM3u(reader.readText(), keywords)
-            }
-        }.onFailure { android.util.Log.e("EspoirPlaylist", "Failed to read bundled sports playlist", it) }
-            .getOrDefault(emptyList())
-        bundledSports.forEach { item ->
-            if (item.id !in combined && item.streamUrl !in seenStreamUrls) {
-                combined[item.id] = item
-                seenStreamUrls += item.streamUrl
-            }
-        }
-        android.util.Log.i("EspoirPlaylist", "Added ${bundledSports.size} bundled sports channels")
 
         val fresh = combined.values.toList()
         if (fresh.isNotEmpty()) {
-            prefs.edit().putString(CACHE_KEY, encodeItems(fresh)).putLong(CACHE_TIME, System.currentTimeMillis()).apply()
+            prefs.edit().putString(CACHE_KEY, encodeItems(fresh))
+                .putLong(CACHE_TIME, System.currentTimeMillis()).apply()
             return fresh
         }
         return cached?.let(::decodeItems).orEmpty()
