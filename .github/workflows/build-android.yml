@@ -39,6 +39,10 @@ jobs:
           mkdir -p android/app/src/main/res
           cp -R android-native/src/main/res/. android/app/src/main/res/
           mkdir -p android/app/src/main/assets
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
+            "https://raw.githubusercontent.com/Jozeepiano/ESPOIR-TV/fbbdc02908a449c9cbb8acc28927efb55f5b2f50/remote/index-clean.m3u" \
+            --output android/app/src/main/assets/channels.m3u
+          test -s android/app/src/main/assets/channels.m3u
           cp assets/sports.m3u android/app/src/main/assets/sports.m3u
           python3 - <<'PY'
           from pathlib import Path
