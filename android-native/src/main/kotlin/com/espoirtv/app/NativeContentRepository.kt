@@ -28,7 +28,7 @@ object NativeContentRepository {
     private const val FALLBACK_PLAYLIST = "https://raw.githubusercontent.com/Jozeepiano/ESPOIR-TV/fbbdc02908a449c9cbb8acc28927efb55f5b2f50/remote/index-clean.m3u"
     private const val DEFAULT_EPG = "https://epg.kanya.io/us/guide.xml.gz"
     private const val CACHE_NAME = "espoir_channel_catalogue"
-    private const val CACHE_KEY = "all_channels_json"
+    private const val CACHE_KEY = "all_channels_json_v2"
     private const val CACHE_TIME = "all_channels_cached_at"
     private const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
 
