@@ -4,7 +4,8 @@ on:
   push:
     branches:
       - espoir-tv-build
-      - integration/build170-remote-movies\n      - native-compose-tv-home
+      - integration/build170-remote-movies
+      - native-compose-tv-home
   workflow_dispatch:
     inputs:
       mode:
@@ -142,6 +143,15 @@ jobs:
       - name: Build release APK
         if: inputs.mode == 'build' || github.event_name == 'push'
         run: flutter build apk --release
+
+      - name: Verify universal APK ABIs
+        if: inputs.mode == 'build' || github.event_name == 'push'
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          unzip -Z1 "$APK" | grep -q '^lib/armeabi-v7a/'
+          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/'
+          echo "Universal APK contains ARM 32-bit and 64-bit native libraries"
 
       - name: Upload APK
         if: inputs.mode == 'build' || github.event_name == 'push'
