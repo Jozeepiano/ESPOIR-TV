@@ -30,7 +30,7 @@ object NativeContentRepository {
     private const val CACHE_NAME = "espoir_channel_catalogue"
     private const val CACHE_KEY = "all_channels_json_v2"
     private const val CACHE_TIME = "all_channels_cached_at"
-    private const val CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+    private const val CACHE_TTL_MS = 15 * 60 * 1000L
 
     private fun get(url: String, connectTimeoutMs: Int = 30000, readTimeoutMs: Int = 90000): ByteArray {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -164,16 +164,9 @@ object NativeContentRepository {
             }
         }
 
-        // On a clean install, display the bundled catalogue immediately. The remote
-        // configuration is refreshed after the cache TTL, with the bundle as fallback.
-        if (cached.isNullOrBlank() && bundled.isNotEmpty()) {
-            val local = bundled.values.toList()
-            prefs.edit().putString(CACHE_KEY, encodeItems(local))
-                .putLong(CACHE_TIME, System.currentTimeMillis()).apply()
-            android.util.Log.i("EspoirPlaylist", "Using ${local.size} bundled channels for first launch")
-            return local
-        }
-
+        // Always attempt the configured remote sources on a fresh install instead of
+        // returning the bundled list before Remote Config is read. Bundled entries remain
+        // available as a fallback if remote sources fail.
         val config = readRemoteConfig()
         val urls = linkedSetOf<String>()
         val channelPlaylists = config.optJSONArray("channelPlaylists")
