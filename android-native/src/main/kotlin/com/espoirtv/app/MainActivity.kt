@@ -516,6 +516,12 @@ private fun NativePlayerScreen(title: String, stream: String, headersJson: Strin
             setMediaItem(MediaItem.fromUri(stream)); prepare(); playWhenReady = true
         }
     }
+    val playerView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(playerView) {
+        val previous = playerView.keepScreenOn
+        playerView.keepScreenOn = true
+        onDispose { playerView.keepScreenOn = previous }
+    }
     DisposableEffect(exo) { onDispose { exo.release() } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF111A2C)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
